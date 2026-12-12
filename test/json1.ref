@@ -1,11 +1,18 @@
 "hello world"
 "\b\t\n\f\r\"\\"
 "\u0000\u0001\u0002\u0003\u0004\u0005\u0006\u0007\b\t\n\u000b\f\r\u000e\u000f\u0010\u0011\u0012\u0013\u0014\u0015\u0016\u0017\u0018\u0019\u001a\u001b\u001c\u001d\u001e\u001f"
+OK: 0
+OK: -0.5
+OK: true
+OK: false
+OK: []
 OK: 1
 OK: -1
 OK: 1.
+OK: 1.0
 OK: 2.0
 OK: 3e2
+OK: 1E+2
 OK: 1.234e3
 OK: -1234e-3
 OK: null
@@ -14,7 +21,7 @@ OK: ["foo"]
 OK: [null]
 OK: [1,2,3]
 OK: {"a":"hello","z":"goodbye"}
-OK: [{"a":1.,"b":-2},{"c":3,"d":[4,5,6]}]
+OK: [{"a":1.0,"b":-2},{"c":3,"d":[4,5,6]}]
 OK: {}
 OK: "\b\t\n\f\r\"\\"
 OK: "hello\nworld"
@@ -25,3 +32,29 @@ OK: "Καλημέρα κόσμε"
 OK: "こんにちは 世界"
 OK: "👍😊🥺😉😍😘😚😜😂😝😳😁😣😢😭😰🥰🥴😏🍆🍑"
 OK: "\U0001F44D"
+OK: "\uD83D\uDC4D"
+OK: "\u00e9\u20AC\/"
+OK:  [ ] 
+OK: rejected 01
+OK: 2.e3
+OK: rejected 1e999
+OK: rejected [1,]
+OK: {"a":1,}
+OK: rejected {,}
+OK: rejected {null:1}
+OK: rejected 1 2
+OK: rejected nullx
+OK: rejected "\a"
+OK: rejected "\uD83D"
+OK: rejected "	"
+OK: rejected [[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[
+{
+  "a": [
+    1,
+    {
+      "b": "c"
+    }
+  ],
+  "d": [],
+  "e": {}
+}
