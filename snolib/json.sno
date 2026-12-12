@@ -19,11 +19,13 @@
 *MUST be singly-dimensioned and zero-based.
 *=bull B<TABLE>
 *
-*B<JSON_DECODE(>I<json_string>B<)> accepts a proper subset of JSON
-*with the following limits and omissions:
-*=bull arrays must have at least one item.
-*=bull \u escapes can only be used for ASCII (00-7F) characters.
-*=bull B<true> and B<false> are not accepted.
+*B<JSON_DECODE(>I<json_string>B<)> accepts JSON
+*with the following extensions and limits:
+*=bull B<true> and B<false> are returned as 1 and 0.
+*=bull nesting deeper than 100 levels fails.
+*=bull a trailing comma in an object is accepted.
+*=bull a number may end with a decimal point (eg B<1.>).
+*=bull B<\eU00>I<XXXXXX> escapes are accepted, as well as B<\eu> surrogate pairs.
 *
 *NOTE!!! JSON is defined to use UTF-8 encoding, but this is not enforced
 *by this library.  To exchange binary data with other software which
@@ -49,7 +51,7 @@
 	json.ws = SPAN(' ' json.ht json.lf json.cr)
 
 	DATA("json.token(json.tokval)")
-	DATA("json.cons(json.car,json.cdr)")
+	DATA("json.cons(json.cdr,json.car)")
 
 * hex alphabet
 	json.ha = '0123456789abcdef'
@@ -74,7 +76,7 @@ e.json.hi
 	DEFINE("json.hex(n)")				:(e.json.hex)
 json.hex
 +	json.hex = SUBSTR(json.ha, n / 16 + 1, 1)
-+		   SUBSTR(json.ha, remdr(n,16) + 1, 1)
++		   SUBSTR(json.ha, REMDR(n,16) + 1, 1)
 +	:(RETURN)
 e.json.hex
 **************** json.descape
@@ -82,16 +84,17 @@ e.json.hex
 
 * for decode:
 * single character escape codes
-	json.escapes = '\"btnfr'
+	json.escapes = '\"/btnfr'
 * escape sequence:
 	json.eseq = '\' ANY(json.escapes)
 * match string not containing an escape sequence:
-	json.escbreak = BREAK('\"')
+	json.escbreak = NOTANY('\"' json.ctrl) BREAK('\"' json.ctrl)
 
 	json.hd = ANY('0123456789abcdefABCDEF')
-* only allow ASCII in w/ \u escapes (avoid UTF-16 decode)
-	json.hexesc = '\u00' (ANY('01234567') json.hd) . x
+	json.hexesc = '\u' (json.hd json.hd json.hd json.hd) . x
 	json.hexesc2 = '\U00' (('0' | '1') json.hd json.hd json.hd json.hd json.hd) . x
+	json.hexesc3 = '\u' (ANY('dD') ANY('89abAB') json.hd json.hd) . x
++		'\u' (ANY('dD') ANY('cdefCDEF') json.hd json.hd) . y
 
 	json.q2char = TABLE()
 	json.q2char['\b'] = json.bs
@@ -101,26 +104,28 @@ e.json.hex
 	json.q2char['\r'] = json.cr
 	json.q2char['\\'] = '\'
 	json.q2char['\"'] = '"'
+	json.q2char['\/'] = '/'
 	FREEZE(json.q2char)
 
-	DEFINE("json.descape(in)x")			:(e.json.descape)
-* append a marker must be something that can't appear in a quoted string
-* (bare ctrl char, or an un-escaped quote)
+	DEFINE("json.descape(in)x,y")			:(e.json.descape)
 json.descape
-+	in = in '"'
 json.descape.loop
-+	IDENT(in, '"')					:S(RETURN)
++	in POS(0) '"' REM . json.subject		:S(RETURN)
 	in POS(0) json.eseq . x =			:S(json.descape.esc)
+	in POS(0) json.hexesc3 =			:S(json.descape.hex3)
 	in POS(0) json.hexesc =				:S(json.descape.hex)
 	in POS(0) json.hexesc2 =			:S(json.descape.hex2)
-	in POS(0) BREAK('\"') . x (ANY('\"') REM) . in	:S(json.descape.str)
-	:(freturn)
+	in POS(0) json.escbreak . x =			:S(json.descape.str)
+	:(FRETURN)
 json.descape.esc
 +	x = json.q2char[x]				:(json.descape.str)
 json.descape.hex2
 +	x = RUNE(json.hi(x))			:F(FRETURN)S(json.descape.str)
+json.descape.hex3
++	x = RUNE(json.hi(x) * 1024 + json.hi(y) - 56613888)
++							:(json.descape.str)
 json.descape.hex
-+	x = CHAR(json.hi(x))
++	x = RUNE(json.hi(x))				:F(FRETURN)
 json.descape.str
 	json.descape = json.descape x			:(json.descape.loop)
 e.json.descape
@@ -129,15 +134,10 @@ e.json.descape
 * returns simple values as SNOBOL4 values,
 * other elements returned as JSON.TOKEN('X')
 
-	json.int = ('-' | '') SPAN('123456789') (SPAN(&DIGITS) | '')
+	json.int = ('-' | '') ('0' | SPAN('123456789') (SPAN(&DIGITS) | ''))
 	json.number = json.int
 +		(('.' (SPAN(&DIGITS) | '')) | '')
-+		((('e' | 'E') json.int) | '')
-
-	json.string = '"' ARBNO(json.escbreak |
-+				json.eseq |
-+				json.hexesc |
-+				json.hexesc2) . json.gtok '"'
++		((ANY('eE') (ANY('+-') | '') SPAN(&DIGITS)) | '')
 
 	DEFINE("json.gtok()x")				:(e.json.gtok)
 * note x local for json.hexesc[2] patterns
@@ -146,16 +146,20 @@ json.gtok
 	IDENT(json.subject)				:S(FRETURN)
 	json.subject POS(0) json.number . json.gtok =	:S(json.gtok.num)
 	json.subject POS(0) ANY('[],{}:') . json.gtok =	:S(json.gtok.tok)
-	json.subject POS(0) json.string =		:S(json.gtok.str)
-	json.subject POS(0) 'null' =			:S(RETURN)F(FRETURN)
+	json.subject POS(0) '"' =			:S(json.gtok.str)
+	json.subject POS(0) 'null' =			:S(RETURN)
+	json.gtok = 1
+	json.subject POS(0) 'true' =			:S(RETURN)
+	json.gtok = 0
+	json.subject POS(0) 'false' =			:S(RETURN)F(FRETURN)
 * here with string to de-escape
 json.gtok.str
-+	json.gtok = json.descape(json.gtok)		:S(RETURN)F(FRETURN)
++	json.gtok = json.descape(json.subject)		:S(RETURN)F(FRETURN)
 *
 * here with number
 json.gtok.num
-+	json.gtok = json.gtok + 0
-+	:(RETURN)
++	json.gtok = CONVERT(json.gtok, 'NUMERIC')
+	json.gtok BREAK('n')				:S(FRETURN)F(RETURN)
 *
 * here with a terminal syntax element
 json.gtok.tok
@@ -167,7 +171,7 @@ e.json.gtok
 * if val non-empty token must match
 	DEFINE("json.istok(tok,val)")			:(e.json.istok)
 json.istok
-+	IDENT(datatype(tok),.json.token)		:F(FRETURN)
++	IDENT(DATATYPE(tok),.json.token)		:F(FRETURN)
 	IDENT(val)					:S(RETURN)
 	IDENT(json.tokval(tok), val)			:S(RETURN)F(FRETURN)
 e.json.istok
@@ -176,20 +180,23 @@ e.json.istok
 * called from JSON_DECODE, and from self
 	DEFINE("json.value()tok,n,list")		:(e.json.value)
 json.value
-+	json.value = json.gtok()			:F(FRETURN)
++	GT(&FNCLEVEL, json.deep)			:S(FRETURN)
+	json.value = json.gtok()			:F(FRETURN)
 	json.istok(json.value)				:F(RETURN)
 * here with a json.token
 	json.istok(json.value, '[')			:S(json.array)
 	json.istok(json.value, '{')			:S(json.object)
 	:(FRETURN)
 ****
-* here when '[' seen; return as array (MUST have at least one datum)
+* here when '[' seen; return as array
 json.array
 +	list =
 	n = -1
+	json.subject POS(0) (json.ws | '') ']' =	:F(json.array.loop)
+	json.value = ARRAY('0:-1')			:(RETURN)
 * loop creating LIFO list of items, keeping (zero-based) count
 json.array.loop
-+	list = json.cons(json.value(),list)		:F(FRETURN)
++	list = json.cons(list,json.value())		:F(FRETURN)
 	n = n + 1
 	tok = json.gtok()				:F(FRETURN)
 	json.istok(tok,',')				:S(json.array.loop)
@@ -208,11 +215,11 @@ json.array.loop2
 json.object
 +	json.value = TABLE()
 json.object.loop
-+	n = json.gtok()					:F(FRETURN)
 * allow empty table, trailing comma
-	json.istok(n,'}')				:S(RETURN)
++	json.subject POS(0) (json.ws | '') '}' =	:S(RETURN)
 *	key must be string
-	IDENT(DATATYPE(n),'STRING')			:F(FRETURN)
+	json.subject POS(0) (json.ws | '') '"'		:F(FRETURN)
+	n = json.gtok()					:F(FRETURN)
 	json.istok(json.gtok(),':')			:F(FRETURN)
 	json.value[n] = json.value()			:F(FRETURN)
 *	OUTPUT = n '=>' json.value[n]
@@ -225,13 +232,14 @@ e.json.value
 **************** json.loads (decoder entry point)
 * enter here with subject string in json.subject
 * (establishes context for json.value, and calls it)
-	define("JSON_DECODE(json.subject)")		:(e.json.loads)
+	DEFINE("JSON_DECODE(json.subject)")		:(e.json.loads)
 JSON_DECODE
-+	JSON_DECODE = json.value()			:F(FRETURN)
++	json.deep = &FNCLEVEL + 101
+	JSON_DECODE = json.value()			:F(FRETURN)
 * XXX just check if only whitespace left in json.subject?
 * any additional tokens are error:
 	json.gtok()					:S(FRETURN)
-	:(RETURN)
+	IDENT(json.subject)				:S(RETURN)F(FRETURN)
 
 e.json.loads
 
@@ -239,11 +247,11 @@ e.json.loads
 **************** encode
 
 	json.ord2q = ARRAY('0:255')
-	i = 0
+	json.i = 0
 json.init.loop
-+	json.ord2q[i] = '\u00' json.hex(i)
-	i = i + 1
-	le(i, 31)					:S(json.init.loop)
++	json.ord2q[json.i] = '\u00' json.hex(json.i)
+	json.i = json.i + 1
+	LE(json.i, 31)					:S(json.init.loop)
 	json.ord2q[ORD(json.bs)] = '\b'
 	json.ord2q[ORD(json.ht)] = '\t'
 	json.ord2q[ORD(json.lf)] = '\n'
@@ -259,7 +267,7 @@ json.init.loop
 
 * helper for JSON_ENCODE
 * encode string, escaping TAB, CR, LF, \, " and ctrl chars
-	define("json.escape(s)x")			:(e.json.escape)
+	DEFINE("json.escape(s)x")			:(e.json.escape)
 * appends a marker, could be any quoted byte
 json.escape
 +	s = s json.nul
@@ -279,9 +287,10 @@ json.escape.done
 e.json.escape
 
 ****************
-	define("JSON_ENCODE(j)d,a,i,k,v,s")		:(e.JSON_ENCODE)
+	DEFINE("JSON_ENCODE(j,n)d,a,i,k,v,s")		:(e.JSON_ENCODE)
 JSON_ENCODE
-+	d = DATATYPE(j)
++	GT(n, 100)					:S(FRETURN)
+	d = DATATYPE(j)
 	IDENT(d, 'STRING')				:S(json.encode.str)
 	IDENT(d, 'INTEGER')				:S(json.encode.num)
 	IDENT(d, 'REAL')				:S(json.encode.num)
@@ -295,16 +304,20 @@ json.encode.str
 +	JSON_ENCODE = json.escape(j)			:(RETURN)
 
 json.encode.num
-+	JSON_ENCODE = CONVERT(j, 'STRING')		:(RETURN)
++	JSON_ENCODE = CONVERT(j, 'STRING')
+	JSON_ENCODE RTAB(1) '.' = JSON_ENCODE 0
+	JSON_ENCODE POS(0) json.number RPOS(0)		:S(RETURN)F(FRETURN)
 
 json.encode.tab
-+	a = convert(j, 'ARRAY')				:F(json.encode.tab.mt)
++	a = CONVERT(j, 'ARRAY')				:F(json.encode.tab.mt)
 	s = '{'
 	i = 1
 json.encode.tab.loop
 +	k = a[i,1]					:F(json.encode.tab.done)
 	v = a[i,2]					:F(json.encode.tab.done)
-	JSON_ENCODE = JSON_ENCODE s json.escape(k) ':' JSON_ENCODE(v)
+	DATATYPE(k) POS(0) ('STRING' | 'INTEGER' | 'REAL') RPOS(0)
++							:F(FRETURN)
+	JSON_ENCODE = JSON_ENCODE s json.escape(k) ':' JSON_ENCODE(v, n + 1)
 +		 					:F(FRETURN)
 	i = i + 1
 	s = ','						:(json.encode.tab.loop)
@@ -317,14 +330,15 @@ json.encode.tab.done
 +	
 json.encode.arr
 +	a = PROTOTYPE(j)
-	a pos(0) break(',') ','				:S(json.encode.arr.bad)
-	a pos(0) '0:'					:F(json.encode.arr.bad)
+	a POS(0) BREAK(',') ','				:S(json.encode.arr.bad)
+	a POS(0) '0:'					:F(json.encode.arr.bad)
 	i = 0
 	JSON_ENCODE = JSON_ENCODE '['
 	s =
 json.encode.arr.loop
 +	a = j[i]					:F(json.encode.arr.done)
-	JSON_ENCODE = JSON_ENCODE s JSON_ENCODE(a)	:F(FRETURN)
+	JSON_ENCODE = JSON_ENCODE s JSON_ENCODE(a, n + 1)
++							:F(FRETURN)
 	i = i + 1
 	s = ','						:(json.encode.arr.loop)
 
