@@ -7,7 +7,7 @@
 *=sect SYNOPSYS
 *=code
 *B<-INCLUDE 'json.sno'>
-*      string = B<JSON_ENCODE(>I<data>B<)>
+*      string = B<JSON_ENCODE(>I<data>B<,>I<indent>B<)>
 *      data = B<JSON_DECODE(>I<string>B<)>
 *=ecode
 *=sect DESCRIPTION
@@ -18,6 +18,9 @@
 *=bull B<ARRAY>
 *MUST be singly-dimensioned and zero-based.
 *=bull B<TABLE>
+*
+*I<indent> is optional: when it is not null, each member and item is
+*on a line of its own, with one copy of I<indent> for each level.
 *
 *B<JSON_DECODE(>I<json_string>B<)> accepts JSON
 *with the following extensions and limits:
@@ -287,9 +290,11 @@ json.escape.done
 e.json.escape
 
 ****************
-	DEFINE("JSON_ENCODE(j,n)d,a,i,k,v,s")		:(e.JSON_ENCODE)
+	DEFINE("JSON_ENCODE(j,indent,n)d,a,i,k,v,s,nl,sp") :(e.JSON_ENCODE)
 JSON_ENCODE
 +	GT(n, 100)					:S(FRETURN)
+	nl = DIFFER(indent) json.lf DUPL(indent, n)
+	sp = DIFFER(indent) ' '
 	d = DATATYPE(j)
 	IDENT(d, 'STRING')				:S(json.encode.str)
 	IDENT(d, 'INTEGER')				:S(json.encode.num)
@@ -317,14 +322,15 @@ json.encode.tab.loop
 	v = a[i,2]					:F(json.encode.tab.done)
 	DATATYPE(k) POS(0) ('STRING' | 'INTEGER' | 'REAL') RPOS(0)
 +							:F(FRETURN)
-	JSON_ENCODE = JSON_ENCODE s json.escape(k) ':' JSON_ENCODE(v, n + 1)
+	JSON_ENCODE = JSON_ENCODE s nl indent json.escape(k) ':' sp
++		JSON_ENCODE(v, indent, n + 1)
 +		 					:F(FRETURN)
 	i = i + 1
 	s = ','						:(json.encode.tab.loop)
 json.encode.tab.mt
-+	JSON_ENCODE = '{'
++	JSON_ENCODE = '{}'				:(RETURN)
 json.encode.tab.done
-+	JSON_ENCODE = JSON_ENCODE '}'
++	JSON_ENCODE = JSON_ENCODE nl '}'
 +	:(RETURN)
 
 +	
@@ -337,13 +343,14 @@ json.encode.arr
 	s =
 json.encode.arr.loop
 +	a = j[i]					:F(json.encode.arr.done)
-	JSON_ENCODE = JSON_ENCODE s JSON_ENCODE(a, n + 1)
+	JSON_ENCODE = JSON_ENCODE s nl indent JSON_ENCODE(a, indent, n + 1)
 +							:F(FRETURN)
 	i = i + 1
 	s = ','						:(json.encode.arr.loop)
 
 json.encode.arr.done
-+	JSON_ENCODE = JSON_ENCODE ']'
++	nl = EQ(i, 0)
+	JSON_ENCODE = JSON_ENCODE nl ']'
 +	:(RETURN)
 
 json.encode.arr.bad
