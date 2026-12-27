@@ -21,6 +21,7 @@
 *
 *I<indent> is optional: when it is not null, each member and item is
 *on a line of its own, with one copy of I<indent> for each level.
+*An B<INTEGER> is a number of spaces; less than 1 is the same as null.
 *
 *B<JSON_DECODE(>I<json_string>B<)> accepts JSON
 *with the following extensions and limits:
@@ -293,6 +294,8 @@ e.json.escape
 	DEFINE("JSON_ENCODE(j,indent,n)d,a,i,k,v,s,nl,sp") :(e.JSON_ENCODE)
 JSON_ENCODE
 +	GT(n, 100)					:S(FRETURN)
+	indent = IDENT(DATATYPE(indent), 'INTEGER') LT(indent, 1)
+	indent = IDENT(DATATYPE(indent), 'INTEGER') DUPL(' ', indent)
 	nl = DIFFER(indent) json.lf DUPL(indent, n)
 	sp = DIFFER(indent) ' '
 	d = DATATYPE(j)

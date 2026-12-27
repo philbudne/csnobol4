@@ -78,6 +78,8 @@ e.noload
 	noload('"' json.ht '"')
 	noload(DUPL('[', 200))
 	OUTPUT = JSON_ENCODE(JSON_DECODE('{"a":[1,{"b":"c"}],"d":[],"e":{}}'), '  ')
+	OUTPUT = JSON_ENCODE(JSON_DECODE('{"a":[1,{"b":"c"}],"d":[],"e":{}}'), 2)
+	OUTPUT = JSON_ENCODE(JSON_DECODE('{"a":[1,{"b":"c"}],"d":[],"e":{}}'), 0)
 * errors:
 *	OUTPUT = JSON_ENCODE(json.cons())
 *	OUTPUT = JSON_ENCODE(ARRAY('1:10'))
