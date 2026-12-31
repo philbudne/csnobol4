@@ -1094,7 +1094,7 @@ elif [ "${OS}" = SunOS ] && config/check ieeefp.h 'double d; finite(x)'; then
 # XXX else use dummy version???
 fi 
 
-CLOCK_GETTIME="clockid_t c; timespec_t ts; clock_getcpuclockid(0, &c); clock_gettime(c, &ts)"
+CLOCK_GETTIME="clockid_t c; struct timespec ts; clock_getcpuclockid(0, &c); clock_gettime(c, &ts)"
 if [ "x$CYGWIN" != x ]; then
     # Cygwin has getrusage(), but it only works under NT, so use the
     # Win32 native mstime.c, which will fall back to Win9x compatibility
@@ -1137,22 +1137,23 @@ elif config/check sys/times.h "struct tms tt; times(&tt)"; then
 	echo '#define HZ 50'			>> $CONFIG_H
 	;;
     esac
-elif check time.h "$CLOCK_GETTIME"; then
+elif config/check time.h "$CLOCK_GETTIME"; then
     # includes system time, so less preferable than above, but better than clock()
     echo 'using POSIX.1b clock_getcpuclockid()/clock_gettime() for runtimes' 1>&2
     echo 'MSTIME_C=$(SRCDIR)lib/posix2001/mstime.c' >> $CONFIG_M4
-elif check time.h "$CLOCK_GETTIME" -lrt; then
+elif config/check time.h "$CLOCK_GETTIME" -lrt; then
     # glibc 2.5 (on RHEL5), for example...
     # includes system time, so less preferable than above, but better than clock()
     echo 'using POSIX.1b clock_getcpuclockid()/clock_gettime() for runtimes with -lrt' 1>&2
     echo 'MSTIME_C=$(SRCDIR)lib/posix2001/mstime.c' >> $CONFIG_M4
     LIBRT=-lrt
     TR_LDFLAGS="$LIBRT"
-elif check time.h "clock_t t = clock()"; then
+elif config/check time.h "clock_t t = clock()"; then
     # least preferable; includes system time (or may be wall clock time)
     # may need to guess tick size
+    echo 'using clock() for runtimes' 1>&2
     echo 'MSTIME_C=$(SRCDIR)lib/ansi/mstime.c'	>> $CONFIG_M4
-elsef
+else
     echo 'using dummy mstime.c' 1>&2	
     echo 'MSTIME_C=$(SRCDIR)lib/dummy/mstime.c'	>> $CONFIG_M4
 fi
