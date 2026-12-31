@@ -1885,8 +1885,21 @@ if [ "x$WITHOUT_MODULES" = x ]; then
 	echo 'using strptime()' 1>&2
 	TIME_CFLAGS="$TIME_CFLAGS -DHAVE_STRPTIME"
     else
-	for DEF in _DEFAULT_SOURCE _XOPEN_SOURCE; do
-	    if config/check time.h 'struct tm tm; strptime("", "", &tm)' -D$DEF; then
+	for DEF in _DEFAULT_SOURCE _XOPEN_SOURCE=700 _XOPEN_SOURCE=600 _XOPEN_SOURCE; do
+	    if (CPPFLAGS="$CPPFLAGS -D$DEF"; export CPPFLAGS; \
+		config/check time.h 'struct tm tm; strptime("", "", &tm)'); then
+		case "$TR_CFLAGS" in
+		*-DHAVE_CLOCK_GETTIME_REALTIME*)
+		    (CPPFLAGS="$CPPFLAGS -D$DEF"; export CPPFLAGS; \
+		     config/check time.h "$CLOCK_REALTIME" "$TR_LDFLAGS") || continue
+		    ;;
+		esac
+		case "$TIME_CFLAGS" in
+		*-DHAVE_TM_GMTOFF*)
+		    (CPPFLAGS="$CPPFLAGS -D$DEF"; export CPPFLAGS; \
+		     config/check time.h 'struct tm tm; int i = tm.tm_gmtoff') || continue
+		    ;;
+		esac
 		echo "using strptime() w/ -D$DEF" 1>&2
 		TIME_CFLAGS="$TIME_CFLAGS -DHAVE_STRPTIME -D$DEF"
 		break
